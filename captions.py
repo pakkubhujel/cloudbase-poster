@@ -18,6 +18,7 @@ def build_caption(brand: Brand, kind: str, caption_line: str = None) -> str:
         "{proof}": random.choice(brand.proofs),
         "{package_line}": f"{pkg.name}: {pkg.price} · {pkg.duration} · {pkg.cancellation}",
         "{cancel_line}": f"{pkg.name}: {pkg.cancellation} · {pkg.duration}",
+        "{cta}": random.choice(brand.cta_lines),
     }
     body = template
     for key, value in fields.items():

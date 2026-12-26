@@ -32,10 +32,11 @@ def prep_one(kind, brand, all_sources, dry=False):
     free_photos = [s for s in all_sources if s["kind"] == "image" and s["id"] not in used]
 
     if kind == "reel":
+        clips = max(1, min(env_int("REEL_CLIPS", 3), 4))
         if free_videos:
-            chosen = [free_videos[0]]
+            chosen = free_videos[:clips]
         elif free_photos and env_bool("PHOTO_REEL_FALLBACK", True):
-            chosen = [free_photos[0]]
+            chosen = free_photos[:max(1, min(clips + 1, 4))]
         else:
             warn("⚠️ No unused video in your Drive folder for a Reel. Please upload more clips.", dry)
             return None
@@ -54,14 +55,14 @@ def prep_one(kind, brand, all_sources, dry=False):
         out_dir = OUT_DIR / ("dryrun/" + kind if dry else f"item_{item_id:05d}")
 
         if kind == "reel":
-            media = [make_reel(local[0], hook, out_dir / "reel.mp4")]
+            media = [make_reel(local, hook, out_dir / "reel.mp4", brand)]
             thumb = None
             try:
                 thumb = make_thumb(media[0], out_dir / "thumb.jpg")
             except Exception:
                 log.warning("Could not make thumbnail")
         else:
-            media, thumb = make_carousel(local, hook, out_dir), None
+            media, thumb = make_carousel(local, hook, out_dir, brand), None
 
         if dry:
             print(f"\n===== {kind.upper()} CAPTION ({len(caption)} chars) =====\n{caption}\n")

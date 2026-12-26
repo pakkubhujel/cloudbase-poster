@@ -22,6 +22,8 @@ class Brand:
     onscreen_hooks: list = field(default_factory=list)
     caption_lines: list = field(default_factory=list)
     hashtags: list = field(default_factory=list)
+    cta_lines: list = field(default_factory=list)
+    visual: dict = field(default_factory=dict)
     morning_template: str = ""
     evening_template: str = ""
 
@@ -81,15 +83,19 @@ def load_brand():
         onscreen_hooks=_bullets(_find(s, "On-screen Hooks")),
         caption_lines=_bullets(_find(s, "Caption Lines")),
         hashtags=_bullets(_find(s, "Hashtags")),
+        cta_lines=_bullets(_find(s, "Booking CTA Lines")),
         morning_template=_code(_find(s, "Morning Template")),
         evening_template=_code(_find(s, "Evening Template")),
     )
+    for row in _bullets(_find(s, "Visual Text")):
+        name, _, value = row.partition(":")
+        brand.visual[name.strip().lower()] = value.strip()
     for row in _bullets(_find(s, "Packages")):
         parts = [p.strip() for p in row.split("|")]
         if len(parts) != 4:
             raise SystemExit(f'Package line needs 4 parts separated by "|": {row}')
         brand.packages.append(Package(*parts))
-    for name in ("proofs", "packages", "slogans", "onscreen_hooks", "caption_lines", "hashtags"):
+    for name in ("proofs", "packages", "slogans", "onscreen_hooks", "caption_lines", "hashtags", "cta_lines"):
         if not getattr(brand, name):
             raise SystemExit(f"CLAUDE.md section for '{name}' is empty.")
     if not brand.morning_template or not brand.evening_template:
