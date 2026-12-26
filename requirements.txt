@@ -1,0 +1,9 @@
+requests>=2.31
+python-dotenv>=1.0
+Pillow>=10.1
+pillow-heif>=0.16
+tzdata>=2024.1
+google-api-python-client>=2.120
+google-auth>=2.29
+# Only needed if STORAGE_BACKEND=r2
+boto3>=1.34

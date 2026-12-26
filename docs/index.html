@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cloudbase Poster</title>
+<style>
+:root{--bg:#f4f6f8;--card:#fff;--ink:#14202b;--mut:#66778a;--blue:#0b6bcb;--green:#12805c;--line:#e2e8ee}
+@media(prefers-color-scheme:dark){:root{--bg:#10161c;--card:#19222b;--ink:#eaf0f5;--mut:#92a3b4;--line:#2a3743}}
+*{box-sizing:border-box}body{margin:0;font:16px/1.45 system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+header{display:flex;justify-content:space-between;align-items:center;padding:14px 16px;max-width:640px;margin:0 auto}
+header a{color:var(--ink);text-decoration:none;font-weight:700}
+main{max-width:640px;margin:0 auto;padding:0 12px 40px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin:0 0 12px;display:block}
+a.row{display:flex;gap:12px;align-items:center;text-decoration:none;color:inherit}
+.row img{width:64px;height:84px;object-fit:cover;border-radius:8px;background:var(--line)}
+h2{font-size:14px;color:var(--mut);margin:20px 4px 8px;text-transform:uppercase;letter-spacing:.04em}
+.mut{color:var(--mut);font-size:14px}.tag{font-size:12px;padding:2px 8px;border-radius:99px;background:var(--line)}
+button,.btn{display:block;width:100%;padding:14px;border:0;border-radius:12px;font:inherit;font-weight:700;margin:8px 0 0;cursor:pointer;background:var(--line);color:var(--ink)}
+button.go{background:var(--green);color:#fff}button.bl{background:var(--blue);color:#fff}button:disabled{opacity:.5}
+textarea,input{width:100%;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit;margin-top:6px}
+.flash{background:#fff7d6;color:#5b4300;padding:12px;border-radius:12px;margin:0 0 12px}
+video{width:100%;max-height:70vh;border-radius:12px;background:#000;margin-top:8px}
+.slides{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;margin-top:8px}
+.slides img{height:60vh;border-radius:12px;scroll-snap-align:center}
+</style></head><body>
+<header><a href="#/">☁️ Cloudbase Poster</a><span id="who"></span></header>
+<main id="app"></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="config.js"></script>
+<script>
+const sb = supabase.createClient(CB.SUPABASE_URL, CB.SUPABASE_ANON_KEY);
+const app = document.getElementById("app");
+let settings = {}, flashMsg = "", altIndex = 0;
+
+// ---- tiny helper to build elements safely (text is never treated as HTML)
+function h(tag, attrs = {}, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "class") el.className = v;
+    else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+    else if (v !== false && v != null) el.setAttribute(k, v);
+  }
+  for (const kid of kids.flat()) el.append(kid instanceof Node ? kid : document.createTextNode(kid ?? ""));
+  return el;
+}
+function show(...nodes) {
+  app.replaceChildren();
+  if (flashMsg) { app.append(h("div", { class: "flash" }, flashMsg)); flashMsg = ""; }
+  app.append(...nodes);
+}
+const fmt = iso => iso ? new Date(iso).toLocaleString("en-GB", { timeZone: settings.tz_name || "Asia/Kathmandu",
+  weekday: "short", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
+
+// ---- login
+async function boot() {
+  const { data } = await sb.auth.getSession();
+  if (!data.session) return loginView();
+  const { data: rows } = await sb.from("settings").select("key,value");
+  settings = Object.fromEntries((rows || []).map(r => [r.key, r.value]));
+  document.getElementById("who").replaceChildren(h("a", { href: "#", onclick: async e => { e.preventDefault(); await sb.auth.signOut(); location.reload(); } }, "Log out"));
+  route();
+}
+function loginView() {
+  const email = h("input", { type: "email", placeholder: "Email", autocomplete: "username" });
+  const pass = h("input", { type: "password", placeholder: "Password", autocomplete: "current-password" });
+  const btn = h("button", { class: "bl", onclick: async () => {
+    btn.disabled = true;
+    const { error } = await sb.auth.signInWithPassword({ email: email.value.trim(), password: pass.value });
+    if (error) { flashMsg = "Login failed: " + error.message; loginView(); } else boot();
+  } }, "Log in");
+  show(h("div", { class: "card" }, h("p", {}, "Log in"), email, pass, btn));
+}
+
+// ---- routing
+window.addEventListener("hashchange", () => { if (settings.tz_name !== undefined || Object.keys(settings).length) route(); });
+function route() {
+  const m = location.hash.match(/^#\/item\/(\d+)/);
+  m ? itemView(+m[1]) : homeView();
+}
+function card(i) {
+  const label = (i.kind === "reel" ? "Reel" : "Carousel") + " #" + i.id;
+  const sub = i.status === "APPROVED" ? "Posts " + fmt(i.scheduled_at)
+    : i.status === "PUBLISHED" ? "Posted " + fmt(i.published_at) : (i.error || "");
+  return h("a", { class: "card row", href: "#/item/" + i.id },
+    h("img", { src: i.thumb_url || "", alt: "" }),
+    h("div", {}, h("b", {}, label), " ", i.status === "PENDING" ? h("span", { class: "tag" }, "Tap to review") : h("span", { class: "tag" }, i.status),
+      h("div", { class: "mut" }, sub)));
+}
+async function homeView() {
+  show(h("div", { class: "card mut" }, "Loading…"));
+  const q = (s, o, n) => sb.from("items").select("*").in("status", s).order(o[0], { ascending: o[1] }).limit(n || 50);
+  const [pending, approved, recent] = await Promise.all([
+    q(["PENDING"], ["id", false]), q(["APPROVED", "PUBLISHING"], ["scheduled_at", true]), q(["PUBLISHED", "FAILED", "SKIPPED"], ["id", false], 8)]);
+  const prep = h("button", { class: "bl", onclick: async () => {
+    prep.disabled = true;
+    const { error } = await sb.from("commands").insert({ command: "prep" });
+    flashMsg = error ? "Could not start: " + error.message : "Checking Drive and preparing. Refresh in 2–4 minutes.";
+    homeView();
+  } }, "Check Drive & prepare now");
+  const section = (title, rows, empty) => [h("h2", {}, title), ...(rows.data?.length ? rows.data.map(card) : [h("div", { class: "card mut" }, empty)])];
+  show(...section(`Needs your approval (${pending.data?.length || 0})`, pending, "Nothing waiting. Upload photos/videos to your Drive folder."),
+    prep, ...section("Scheduled", approved, "Nothing scheduled."), ...section("Recent", recent, "Nothing yet."));
+}
+
+// ---- slots
+async function nextSlot() {
+  const { data } = await sb.from("items").select("scheduled_at").in("status", ["APPROVED", "PUBLISHING", "PUBLISHED"]).not("scheduled_at", "is", null);
+  const taken = new Set((data || []).map(r => Math.floor(new Date(r.scheduled_at).getTime() / 1000)));
+  const off = parseInt(settings.tz_offset_min || "345", 10) * 60000;
+  const times = (settings.post_times || "08:00,19:00").split(",").map(t => t.trim().split(":").map(Number)).sort((a, b) => a[0] * 60 + a[1] - (b[0] * 60 + b[1]));
+  const local = new Date(Date.now() + off);
+  for (let d = 0; d < 90; d++) for (const [hh, mm] of times) {
+    const utc = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate() + d, hh, mm) - off;
+    if (utc > Date.now() && !taken.has(utc / 1000)) return new Date(utc);
+  }
+}
+function customTime(value) {
+  if (!value) throw new Error("Choose a date and time first.");
+  const [d, t] = value.split("T"), [y, mo, da] = d.split("-").map(Number), [hh, mm] = t.split(":").map(Number);
+  const utc = Date.UTC(y, mo - 1, da, hh, mm) - parseInt(settings.tz_offset_min || "345", 10) * 60000;
+  if (utc < Date.now() - 60000) throw new Error("That time is in the past. Choose a future time or tap Post now.");
+  return new Date(utc);
+}
+
+// ---- item page
+async function itemView(id) {
+  show(h("div", { class: "card mut" }, "Loading…"));
+  const { data: item } = await sb.from("items").select("*").eq("id", id).single();
+  if (!item) return show(h("div", { class: "card" }, "Item not found."), h("a", { href: "#/" }, "← Back"));
+  const urls = item.urls || [];
+  const media = item.kind === "reel"
+    ? h("video", { controls: "", playsinline: "", preload: "metadata", poster: item.thumb_url || "", src: urls[0] || "" })
+    : h("div", { class: "slides" }, urls.map((u, n) => h("img", { src: u, alt: "Slide " + (n + 1) })));
+  const head = h("div", { class: "card" }, h("b", {}, (item.kind === "reel" ? "Reel" : "Carousel") + " #" + item.id), " ", h("span", { class: "tag" }, item.status), media);
+  const back = h("p", {}, h("a", { href: "#/" }, "← Back"));
+
+  if (item.status !== "PENDING") {
+    const extra = Object.entries(item.results || {}).map(([k, r]) => h("p", { class: "mut" }, k.replace("_", " ") + ": " + (r.ok ? "posted ✅" : "failed: " + r.error)));
+    return show(head, h("div", { class: "card" }, h("pre", { style: "white-space:pre-wrap;font:inherit;margin:0" }, item.caption || ""),
+      item.scheduled_at ? h("p", { class: "mut" }, "Slot: " + fmt(item.scheduled_at)) : "",
+      item.permalink ? h("p", {}, h("a", { href: item.permalink }, "Open on Instagram")) : "",
+      ...extra, item.error ? h("p", { class: "mut" }, "Error: " + item.error) : ""), back);
+  }
+
+  const slot = await nextSlot();
+  altIndex = 0;
+  const cap = h("textarea", { rows: "16" }); cap.value = item.caption || "";
+  const when = h("input", { type: "datetime-local" });
+  const buttons = [];
+  const act = fn => async () => {
+    buttons.forEach(b => b.disabled = true);
+    try { await fn(); } catch (e) { flashMsg = "⚠️ " + e.message; itemView(id); }
+  };
+  async function approve(date, msg) {
+    const text = cap.value.replace(/\r\n/g, "\n").trim();
+    if (!text) throw new Error("Caption cannot be empty.");
+    if (text.length > 2200) throw new Error(`Caption is ${text.length} characters; Instagram allows 2200.`);
+    if ((text.match(/#/g) || []).length > 30) throw new Error("Instagram allows at most 30 hashtags.");
+    const { data, error } = await sb.from("items").update({ status: "APPROVED", caption: text, scheduled_at: date.toISOString(), error: null })
+      .eq("id", id).eq("status", "PENDING").select();
+    if (error) throw new Error(error.message);
+    if (!data?.length) throw new Error("This item is no longer waiting for approval.");
+    flashMsg = msg; location.hash = "#/";
+  }
+  const mk = (cls, text, fn) => { const b = h("button", { class: cls, onclick: act(fn) }, text); buttons.push(b); return b; };
+  show(head, h("div", { class: "card" }, h("label", { class: "mut" }, "Caption (you can edit it)"), cap,
+    mk("go", "🚀 Post now", async () => { if (!confirm("Post to your accounts right now?")) throw new Error("Cancelled."); await approve(new Date(), "🚀 Posting now. It takes a few minutes; you'll get a message when it is live."); }),
+    mk("bl", "📅 Schedule: " + fmt(slot), async () => approve(slot, "📅 Scheduled for " + fmt(slot) + ".")),
+    h("label", { class: "mut", style: "display:block;margin-top:12px" }, "Or pick your own time"), when,
+    mk("bl", "🕒 Schedule for this time", async () => { const d = customTime(when.value); await approve(d, "📅 Scheduled for " + fmt(d) + "."); }),
+    mk("", "🔄 New caption", async () => {
+      const alts = item.alt_captions || [];
+      if (!alts.length) throw new Error("No other captions available.");
+      cap.value = alts[altIndex++ % alts.length]; buttons.forEach(b => b.disabled = false);
+    }),
+    mk("", "⏭ Skip", async () => {
+      if (!confirm("Skip this item?")) throw new Error("Cancelled.");
+      const { error } = await sb.from("items").update({ status: "SKIPPED" }).eq("id", id).eq("status", "PENDING");
+      if (error) throw new Error(error.message);
+      flashMsg = "⏭ Skipped. Its photos/video go back to the pool."; location.hash = "#/";
+    })), back);
+}
+boot();
+</script></body></html>
