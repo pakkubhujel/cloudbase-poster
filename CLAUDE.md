@@ -19,8 +19,8 @@
 
 ## Packages
 <!-- Format: Name | Price | Duration | Cancellation -->
-- Classic Himalayan Cruise | $80/adult | 2–3 hours total | Free cancellation
-- Annapurna & Historical Ridge Cross-Country | $130/adult | 45–60+ min flight, ~3 hours total | Free cancellation
+- Classic Himalayan Cruise | $60/adult | 20–30 min flight, 2–3 hours total | Free cancellation
+- Annapurna & Historical Ridge Cross-Country | $90/adult | 35–55 min flight, ~3 hours total | Free cancellation
 
 ## Approved Slogans
 - Rise Above Pokhara. Fly With Cloudbase.
